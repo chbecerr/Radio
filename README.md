@@ -13,6 +13,10 @@ episode as an MP3 with a chapter list.
   normalization) and one continuous ffmpeg MP3 encoder per episode.
 - **Frontend:** one dark "studio" page with big touch targets, served by the backend.
 
+> **Want it on your phone with no computer?** See [`docs/README.md`](docs/README.md). The
+> `docs/` folder is a browser-only version for GitHub Pages: you enter your API key in the page,
+> and it renders, plays and saves episodes on the phone itself.
+
 ## Setup
 
 ### 1. Install ffmpeg
@@ -147,7 +151,8 @@ instead. With the older `generateContent` models, bracket tags are sent unchange
    synthesized with numpy.
 6. **Reliability.** Requests are spaced to stay under `TTS_RPM` and limited to `TTS_CONCURRENCY`
    at a time. Failures are retried with exponential backoff, and a 429's suggested retry delay is
-   honored. After 3 failed attempts the chunk is skipped and shown as skipped in the transcript;
+   honored. Waiting requests go out in show order, so a retry of an early chunk is not stuck
+   behind later chunks. After 3 failed attempts the chunk is skipped and shown as skipped in the transcript;
    the show continues.
 7. **Streaming.** One ffmpeg process encodes the whole show to constant-bitrate MP3 and appends it
    to `episodes/<id>.mp3`. `GET /stream/<id>` follows that growing file, so the browser plays one
@@ -213,4 +218,5 @@ app/voices.py      voice catalog, auto-assignment, voices.json / settings.json
 app/static/index.html  the whole frontend
 sample_script.txt  short sample show
 episodes/          saved MP3s and chapter JSON
+docs/              browser-only phone version for GitHub Pages (see docs/README.md)
 ```
