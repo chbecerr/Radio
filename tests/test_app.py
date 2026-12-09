@@ -152,3 +152,27 @@ def test_no_api_key_leak():
     for secret in filter(None, [config.GEMINI_API_KEY]):
         assert secret not in cfg and secret not in page
     assert "api_key" not in cfg.lower()
+
+
+def test_rate_limiter_serves_earlier_chunks_first():
+    """A retry of an early chunk must not wait behind every later chunk."""
+    import asyncio
+    from app import tts
+
+    async def run():
+        lim = tts.RateLimiter(rpm=6000, concurrency=1)
+        order = []
+        await lim.acquire(0)  # hold the only slot
+        waiters = [asyncio.create_task(_take(lim, p, order)) for p in (5, 3, 1, 4)]
+        await asyncio.sleep(0.01)
+        lim.release()
+        await asyncio.gather(*waiters)
+        return order
+
+    async def _take(lim, p, order):
+        await lim.acquire(p)
+        order.append(p)
+        await asyncio.sleep(0.001)
+        lim.release()
+
+    assert asyncio.run(run()) == [1, 3, 4, 5]

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import heapq
 import logging
 import random
 import re
@@ -49,28 +50,57 @@ class TTSError(Exception):
 
 
 class RateLimiter:
-    """Spaces request starts to stay under TTS_RPM, and caps concurrency."""
+    """Spaces request starts to stay under TTS_RPM and caps requests in flight.
+
+    Waiting requests start in priority order (show order), so a retry of an early chunk
+    goes ahead of later chunks instead of to the back of the queue.
+    """
 
     def __init__(self, rpm: int, concurrency: int):
         self.interval = 60.0 / rpm
-        self.sem = asyncio.Semaphore(concurrency)
-        self._lock = asyncio.Lock()
+        self.slots = concurrency
+        self.active = 0
+        self.waiters: list[tuple[int, int, asyncio.Future]] = []
+        self.seq = 0
         self._next = 0.0
         self.cooldown_until = 0.0
+        self._timer: asyncio.TimerHandle | None = None
 
-    async def __aenter__(self):
-        await self.sem.acquire()
-        async with self._lock:
+    async def acquire(self, priority: int = 0) -> None:
+        fut = asyncio.get_running_loop().create_future()
+        heapq.heappush(self.waiters, (priority, self.seq, fut))
+        self.seq += 1
+        self._pump()
+        try:
+            await fut
+        except asyncio.CancelledError:
+            if fut.done() and not fut.cancelled():
+                self.release()  # granted just as we were cancelled
+            else:
+                self.waiters = [w for w in self.waiters if w[2] is not fut]
+                heapq.heapify(self.waiters)
+            raise
+
+    def _pump(self) -> None:
+        if self._timer:
+            self._timer.cancel()
+            self._timer = None
+        while self.waiters and self.active < self.slots:
             now = time.monotonic()
-            start = max(now, self._next, self.cooldown_until)
-            self._next = start + self.interval
-        delay = start - time.monotonic()
-        if delay > 0:
-            await asyncio.sleep(delay)
-        return self
+            start = max(self._next, self.cooldown_until)
+            if start > now:
+                self._timer = asyncio.get_running_loop().call_later(start - now, self._pump)
+                return
+            _, _, fut = heapq.heappop(self.waiters)
+            if fut.cancelled():
+                continue
+            self.active += 1
+            self._next = now + self.interval
+            fut.set_result(None)
 
-    async def __aexit__(self, *exc):
-        self.sem.release()
+    def release(self) -> None:
+        self.active -= 1
+        self._pump()
 
     def backoff(self, seconds: float) -> None:
         self.cooldown_until = max(self.cooldown_until, time.monotonic() + seconds)
@@ -232,29 +262,31 @@ def _mock(req: TTSRequest) -> np.ndarray:
     return np.concatenate(parts[:-1]) if parts else audio.silence(0.5)
 
 
-async def synthesize(req: TTSRequest, on_attempt=None) -> np.ndarray:
+async def synthesize(req: TTSRequest, on_attempt=None, priority: int = 0) -> np.ndarray:
     """Render one request with retries and exponential backoff. Raises TTSError on give-up."""
     lim = limiter()
     last: TTSError | None = None
     for attempt in range(1, config.TTS_MAX_ATTEMPTS + 1):
         if on_attempt:
             on_attempt(attempt)
-        async with lim:
-            try:
-                if config.MOCK_TTS:
-                    await asyncio.sleep(random.uniform(0.2, 0.6))
-                    return _mock(req)
-                fn = _call_interactions if config.resolved_api() == "interactions" else _call_generate_content
-                pcm = await asyncio.wait_for(asyncio.to_thread(fn, req), timeout=config.TTS_TIMEOUT)
-                if len(pcm) < audio.SR * 0.2:
-                    raise TTSError("audio too short", retryable=True)
-                return pcm
-            except TTSError as e:
-                last = e
-            except asyncio.TimeoutError:
-                last = TTSError(f"timed out after {config.TTS_TIMEOUT:.0f}s")
-            except Exception as e:  # SDK / network errors
-                last = _classify(e)
+        await lim.acquire(priority)
+        try:
+            if config.MOCK_TTS:
+                await asyncio.sleep(random.uniform(0.2, 0.6))
+                return _mock(req)
+            fn = _call_interactions if config.resolved_api() == "interactions" else _call_generate_content
+            pcm = await asyncio.wait_for(asyncio.to_thread(fn, req), timeout=config.TTS_TIMEOUT)
+            if len(pcm) < audio.SR * 0.2:
+                raise TTSError("audio too short", retryable=True)
+            return pcm
+        except TTSError as e:
+            last = e
+        except asyncio.TimeoutError:
+            last = TTSError(f"timed out after {config.TTS_TIMEOUT:.0f}s")
+        except Exception as e:  # SDK / network errors
+            last = _classify(e)
+        finally:
+            lim.release()
         log.warning("TTS attempt %d/%d failed: %s", attempt, config.TTS_MAX_ATTEMPTS, last)
         if not last.retryable or attempt == config.TTS_MAX_ATTEMPTS:
             break

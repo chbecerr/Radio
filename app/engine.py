@@ -319,7 +319,7 @@ async def _render_chunk(ep: Episode, item: PlanItem) -> np.ndarray | None:
         info["attempts"] = n
 
     try:
-        pcm = await tts.synthesize(item.req, on_attempt)
+        pcm = await tts.synthesize(item.req, on_attempt, priority=item.chunk_id)
     except tts.TTSError as e:
         info["status"] = "skipped"
         info["error"] = str(e)[:300]
