@@ -119,3 +119,80 @@ test('rate limiter serves earlier chunks first', async () => {
   await Promise.all(ws);
   assert.deepEqual(order, [1, 3, 4, 5]);
 });
+
+// A ~30-minute show: 2 hosts, 3 call-in blocks, ~4,500 words.
+function longScript() {
+  const words = n => Array.from({length: n}, (_, i) => ['radio', 'coffee', 'really', 'story', 'night', 'listen'][i % 6]).join(' ');
+  const out = ['# Long show', '#CAST MAX | male | host', '#CAST ROSA | female | cohost', '#CAST VOICE | male | announcer',
+    '#CAST DEB | female | caller', '#CAST AL | male | caller', '#CAST JO | female | caller', '[JINGLE] Station ID'];
+  for (let seg = 0; seg < 6; seg++) {
+    out.push(`[SEGMENT] Part ${seg + 1}`);
+    const caller = seg % 2 ? ['DEB', 'AL', 'JO'][seg >> 1] : null;
+    if (caller) out.push('[SFX] phone_ring');
+    for (let i = 0; i < 40; i++) {
+      const who = caller ? (i % 2 ? caller : 'MAX') : (i % 2 ? 'ROSA' : 'MAX');
+      out.push(`${who}: ${words(i % 3 === 0 ? 34 : 14)}`);
+    }
+    if (caller) out.push('ROSA: Thanks for calling!');
+  }
+  out.push('[JINGLE] Goodnight');
+  return out.join('\n');
+}
+
+test('larger request sizes cut the number of API calls', async () => {
+  const {REQUEST_SIZES} = await import('../js/store.js');
+  const text = longScript(), counts = {};
+  let est;
+  for (const [k, p] of Object.entries(REQUEST_SIZES)) {
+    const sc = parseScript(text), s = {...S(), ...p};
+    const plan = buildPlan(sc, assignVoices(sc), s, assignVoices);
+    counts[k] = plan.filter(x => x.type === 'chunk').length;
+    est = estimate(plan, s);
+    assert.ok(plan.filter(x => x.type === 'chunk').every(x => new Set(x.req.turns.map(t => t.speaker)).size <= 2));
+  }
+  console.log('requests for a', Math.round(est.estSeconds / 60), 'min show:', counts);
+  assert.ok(counts.large <= counts.standard * 0.6 && counts.xl < counts.large);
+});
+
+test('daily quota 429 stops the render instead of retrying every chunk', async () => {
+  const sc = parseScript(SAMPLE_SCRIPT), s = {...S(), demo: false};
+  const plan = buildPlan(sc, assignVoices(sc), s, assignVoices);
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    return new Response(JSON.stringify({error: {code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota',
+      details: [{'@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{quotaMetric: 'generativelanguage.googleapis.com/generate_requests_per_model_per_day', quotaId: 'GenerateRequestsPerDayPerProjectPerModel'}]},
+        {'@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '30s'}]}}), {status: 429});
+  };
+  try {
+    const ep = new Episode(sc, plan, s, 'k', SAMPLE_SCRIPT);
+    await ep.run();
+    assert.equal(ep.status, 'error');
+    assert.match(ep.error, /Daily request limit/);
+    assert.ok(calls <= 2, `sent ${calls} requests`);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('per-minute 429 pauses and slows the whole renderer, then recovers', async () => {
+  const sc = parseScript(SAMPLE_SCRIPT), s = {...S(), demo: false, rpm: 600};
+  const plan = buildPlan(sc, assignVoices(sc), s, assignVoices);
+  const realFetch = globalThis.fetch, realTimeout = globalThis.setTimeout;
+  const waits = [];
+  globalThis.setTimeout = (fn, ms) => { if (ms >= 1000) waits.push(ms); return realTimeout(fn, Math.min(ms, 5)); };
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls === 2) return new Response(JSON.stringify({error: {code: 429, message: 'Resource exhausted (requests per minute)'}}), {status: 429});
+    const pcm = dsp.toInt16(dsp.mockVoice('a b c d e f', 'Puck', true));
+    const wav = new Uint8Array([...dsp.wavHeader(pcm.byteLength), ...new Uint8Array(pcm.buffer)]);
+    return new Response(JSON.stringify({steps: [{type: 'model_output', content: [{type: 'audio', mime_type: 'audio/wav', data: Buffer.from(wav).toString('base64')}]}]}));
+  };
+  try {
+    const ep = new Episode(sc, plan, s, 'k', SAMPLE_SCRIPT);
+    await ep.run();
+    assert.equal(ep.status, 'done');
+    assert.equal(ep.chunksFailed, 0);
+    assert.ok(waits.some(ms => ms >= 20000), 'cooled down for at least 20 s after the 429');
+  } finally { globalThis.fetch = realFetch; globalThis.setTimeout = realTimeout; }
+});

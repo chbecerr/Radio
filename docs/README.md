@@ -68,9 +68,32 @@ and so on.
   next with the screen locked depends on Safari allowing it. If playback stops, unlock and tap ▶.
 - **Episodes are tied to this browser.** Clearing Safari's website data deletes them, so use
   **Save / share** for any you want to keep. The Library shows how much storage is used.
-- **Free-tier rate limits.** The default is 10 requests per minute, about one TTS chunk every
-  6 seconds. That's normally well ahead of playback, since each chunk is 20–40 s of audio. You
-  can change it under **Settings → Advanced**.
+- **Rate limits.** The default is 10 requests per minute. If Google still rate-limits you, the
+  app pauses everything for at least 20 seconds and then spaces requests further apart for the
+  rest of the show. If the **daily** limit is used up, it stops right away, keeps what has
+  rendered, and says so. Daily limits reset at midnight Pacific time.
+
+## Fewer API calls
+
+**Settings → Model → Request size** controls how many script lines go into each request:
+
+| Request size | Lines per request | Requests for a ~30-min show* |
+|---|---|---|
+| Standard | up to 12 | ~29 |
+| Large | up to 24 | ~17 |
+| Extra large | up to 40 | ~11 |
+
+\*Measured on a test script with 2 hosts and 3 callers. **Check script** shows the count for
+yours. Bigger requests mean a longer wait before playback starts, and very long requests may
+drift a little in pacing, so try **Large** first. The cost is about the same either way, because
+you pay for the audio, not for each request.
+
+Other ways to need fewer requests:
+- **Write long stretches between the same two people.** A new chunk starts whenever a third voice
+  joins, at every `[SEGMENT]`, `[SFX]`, `(pause)` and `[JINGLE]`, and every jingle is a request
+  of its own.
+- **Lower Requests / minute** under Advanced to your key's actual limit, which AI Studio shows
+  per model, so requests are never rejected in the first place.
 
 ## Models and cost
 

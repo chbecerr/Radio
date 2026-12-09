@@ -3,8 +3,8 @@ import {base64ToBytes, decodeAudio, mockVoice, silence, concat, SR} from './dsp.
 import {resolvedApi, VOICE_GENDER} from './store.js';
 
 export class TTSError extends Error {
-  constructor(msg, {retryable = true, retryAfter = null, status = null} = {}) {
-    super(msg); this.retryable = retryable; this.retryAfter = retryAfter; this.status = status;
+  constructor(msg, {retryable = true, retryAfter = null, status = null, daily = false} = {}) {
+    super(msg); this.retryable = retryable; this.retryAfter = retryAfter; this.status = status; this.daily = daily;
   }
 }
 
@@ -86,6 +86,12 @@ function retryDelaySec(err) {
   return m ? +m[1] : null;
 }
 
+/** A 429 can mean "too fast" (wait a bit) or "daily quota used up" (stop for today). */
+export function isDailyQuota(json, text = '') {
+  const ids = (json?.error?.details || []).flatMap(d => (d.violations || []).map(v => `${v.quotaId || ''} ${v.quotaMetric || ''}`));
+  return /per.?day|_day\b|daily/i.test(ids.join(' ') || json?.error?.message || text);
+}
+
 async function callApi(req, s, key) {
   const api = resolvedApi(s);
   const base = (s.baseUrl || 'https://generativelanguage.googleapis.com').replace(/\/+$/, '');
@@ -93,13 +99,15 @@ async function callApi(req, s, key) {
     : `${base}/v1beta/models/${encodeURIComponent(s.model)}:generateContent`;
   const body = api === 'interactions' ? interactionsBody(req, s.model) : generateContentBody(req);
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), s.timeoutSec * 1000);
+  // Bigger requests take longer to generate, so the timeout grows with the text.
+  const timeoutSec = Math.max(s.timeoutSec, 90 + (req.chars || 0) * 0.05);
+  const timer = setTimeout(() => ctl.abort(), timeoutSec * 1000);
   let resp;
   try {
     resp = await fetch(url, {method: 'POST', signal: ctl.signal,
       headers: {'content-type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify(body)});
   } catch (e) {
-    throw new TTSError(e.name === 'AbortError' ? `timed out after ${s.timeoutSec}s`
+    throw new TTSError(e.name === 'AbortError' ? `timed out after ${Math.round(timeoutSec)}s`
       : `network error (${e.message}). Check your connection, or that the browser can reach ${new URL(base).host}`);
   } finally { clearTimeout(timer); }
   const text = await resp.text();
@@ -108,6 +116,10 @@ async function callApi(req, s, key) {
   if (!resp.ok) {
     const msg = json?.error?.message || text.slice(0, 200) || resp.statusText;
     const st = resp.status;
+    if (st === 429 && isDailyQuota(json, text)) {
+      throw new TTSError('Daily request limit for this model is used up. It resets at midnight Pacific time. '
+        + 'Check your limits in Google AI Studio.', {status: st, retryable: false, daily: true});
+    }
     throw new TTSError(`HTTP ${st}: ${msg}`, {status: st, retryable: ![400, 401, 403, 404].includes(st),
       retryAfter: st === 429 ? retryDelaySec(json) : null});
   }
@@ -154,6 +166,8 @@ export class RateLimiter {
   }
   release() { this.active--; this.pump(); }
   backoff(sec) { this.cooldownUntil = Math.max(this.cooldownUntil, Date.now() + sec * 1000); }
+  /** After a rate-limit error, space all remaining requests further apart (up to 1 per minute). */
+  slowDown() { this.interval = Math.min(60000, this.interval * 1.5); }
 }
 
 /** Render one request with retries and exponential backoff. Throws TTSError when giving up. */
@@ -164,15 +178,22 @@ export async function synthesize(req, s, key, limiter, {onAttempt, signal, prior
     onAttempt?.(attempt);
     await limiter.acquire(priority);
     try {
+      if (signal?.aborted) throw new TTSError('stopped', {retryable: false});
       if (s.demo) { await sleep(200 + Math.random() * 400); return mock(req); }
       return await callApi(req, s, key);
     } catch (e) {
       last = e instanceof TTSError ? e : new TTSError(String(e?.message || e));
     } finally { limiter.release(); }
+    if (signal?.aborted && last.message === 'stopped') throw last;
     console.warn(`TTS attempt ${attempt}/${s.maxAttempts} failed:`, last.message);
     if (!last.retryable || attempt === s.maxAttempts) break;
-    const wait = last.retryAfter ?? Math.min(30, 2 * 2 ** (attempt - 1)) + Math.random();
-    if (last.retryAfter) limiter.backoff(wait);
+    let wait = last.retryAfter ?? Math.min(30, 2 * 2 ** (attempt - 1)) + Math.random();
+    if (last.status === 429) {
+      // Too fast for this key's per-minute limit: pause everyone, then go slower for the rest of the show.
+      wait = Math.max(wait, 20);
+      limiter.backoff(wait);
+      limiter.slowDown();
+    } else if (last.retryAfter) limiter.backoff(wait);
     await sleep(wait * 1000);
   }
   throw last || new TTSError('unknown failure');

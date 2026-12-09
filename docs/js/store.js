@@ -44,6 +44,12 @@ export const DEFAULT_SEGMENT_STYLES = {
   outro: 'Warm radio sign-off, relaxed and friendly',
   jingle: 'Punchy radio station ID, big announcer voice, energetic',
 };
+// Bigger requests = fewer API calls per show, but a longer wait before playback starts.
+export const REQUEST_SIZES = {
+  standard: {label: 'Standard: up to 12 lines per request (best pacing)', maxTurns: 12, maxChars: 1800},
+  large: {label: 'Large: up to 24 lines (about half the requests)', maxTurns: 24, maxChars: 3600},
+  xl: {label: 'Extra large: up to 40 lines (fewest requests)', maxTurns: 40, maxChars: 6000},
+};
 export const PACES = {slow: 'Speak at a slow, unhurried pace.', normal: '', brisk: 'Speak at a brisk pace.', fast: 'Speak fast, like a high-energy radio show.'};
 
 export const DEFAULT_SETTINGS = {
@@ -52,7 +58,7 @@ export const DEFAULT_SETTINGS = {
   baseUrl: 'https://generativelanguage.googleapis.com',
   maxSpeakers: 2,
   rpm: 10, concurrency: 2, maxAttempts: 3, timeoutSec: 120,
-  minTurns: 8, maxTurns: 12, maxChars: 1800, prebuffer: 2,
+  requestSize: 'standard', maxTurns: 12, maxChars: 1800, prebuffer: 2,
   priceInput: null, priceOutput: null, audioTokensPerSec: 25, charsPerToken: 4,
   pace: 'normal', callerEq: 'split', demo: false,
   segmentStyles: {...DEFAULT_SEGMENT_STYLES},

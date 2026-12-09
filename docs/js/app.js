@@ -407,7 +407,7 @@ async function replay(meta) {
 }
 
 // ---- settings ----------------------------------------------------------------
-const NUM_FIELDS = ['rpm', 'concurrency', 'maxAttempts', 'maxSpeakers', 'minTurns', 'maxTurns'];
+const NUM_FIELDS = ['rpm', 'concurrency', 'maxAttempts', 'maxSpeakers', 'maxTurns', 'maxChars'];
 
 function loadSettingsForm() {
   $('#key').value = store.getKey();
@@ -425,6 +425,10 @@ function loadSettingsForm() {
   $('#styles').innerHTML = [...SEGMENT_TYPES, 'jingle'].map(t =>
     `<div class="field"><label>${t}</label><textarea data-type="${t}">${esc(S.segmentStyles[t] || '')}</textarea></div>`).join('');
   NUM_FIELDS.forEach(f => $('#' + f).value = S[f]);
+  const sizes = Object.entries(store.REQUEST_SIZES);
+  $('#requestSize').innerHTML = sizes.map(([k, v]) => `<option value="${k}">${esc(v.label)}</option>`).join('')
+    + '<option value="custom">Custom (set under Advanced)</option>';
+  $('#requestSize').value = store.REQUEST_SIZES[S.requestSize] ? S.requestSize : 'custom';
   $('#priceInput').value = S.priceInput ?? '';
   $('#priceOutput').value = S.priceOutput ?? '';
   $('#api').value = S.api;
@@ -451,6 +455,11 @@ function showPricing() {
   $('#pricing').textContent = `$${p.input.toFixed(2)} / 1M input tokens · $${p.output.toFixed(2)} / 1M audio tokens · about $${perHour.toFixed(2)} per hour of show (estimate).`;
 }
 $('#model').onchange = () => { $('#custom-model-field').classList.toggle('hidden', $('#model').value !== '__custom'); showPricing(); };
+$('#requestSize').onchange = () => {
+  const p = store.REQUEST_SIZES[$('#requestSize').value];
+  if (p) ['maxTurns', 'maxChars'].forEach(f => $('#' + f).value = p[f]);
+};
+['maxTurns', 'maxChars'].forEach(f => $('#' + f).addEventListener('input', () => { $('#requestSize').value = 'custom'; }));
 $('#btn-showkey').onclick = () => { $('#key').type = $('#key').type === 'password' ? 'text' : 'password'; };
 $('#btn-clearkey').onclick = () => { store.setKey('', false); $('#key').value = ''; $('#keyresult').textContent = 'Key removed from this device.'; refreshHeader(); };
 $('#btn-testkey').onclick = async () => {
@@ -476,9 +485,9 @@ $('#btn-savesettings').onclick = () => {
   if (!model) { toast('Enter a model ID'); return; }
   S = {...S, model, demo: $('#demo').checked, pace: $('#pace').value, callerEq: $('#callerEq').value,
     rpm: n('rpm', 1, 1000), concurrency: n('concurrency', 1, 6), maxAttempts: n('maxAttempts', 1, 6), maxSpeakers: n('maxSpeakers', 1, 4),
-    minTurns: n('minTurns', 1, 30), maxTurns: n('maxTurns', 1, 40), priceInput: price('priceInput'), priceOutput: price('priceOutput'),
+    maxTurns: n('maxTurns', 1, 60), maxChars: n('maxChars', 200, 10000),
+    requestSize: $('#requestSize').value, priceInput: price('priceInput'), priceOutput: price('priceOutput'),
     api: $('#api').value, baseUrl: $('#baseUrl').value.trim() || store.DEFAULT_SETTINGS.baseUrl};
-  if (S.maxTurns < S.minTurns) S.maxTurns = S.minTurns;
   document.querySelectorAll('#styles textarea').forEach(ta => S.segmentStyles[ta.dataset.type] = ta.value.trim());
   store.saveSettings(S);
   store.setKey($('#key').value.trim(), $('#remember').checked);

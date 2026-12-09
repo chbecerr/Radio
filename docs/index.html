@@ -118,6 +118,10 @@ DEB: Hi Max!"></textarea>
     <div class="field"><label>TTS model</label><select id="model"></select></div>
     <div class="field hidden" id="custom-model-field"><label>Custom model ID</label><input id="custom-model" placeholder="gemini-…-tts"></div>
     <div id="pricing" class="muted"></div>
+    <div class="field"><label>Request size</label><select id="requestSize"></select></div>
+    <div class="note">Getting rate limited? Choose <b>Large</b> or <b>Extra large</b>: the same show takes roughly
+      half or a third as many requests. <b>Check script</b> shows the count. Bigger requests take longer before
+      playback starts. You can also lower <b>Requests / minute</b> under Advanced to match your key's limit.</div>
   </div>
 
   <div class="panel">
@@ -149,8 +153,8 @@ DEB: Hi Max!"></textarea>
         <div class="field"><label>Parallel requests</label><input id="concurrency" type="number" min="1" max="6" inputmode="numeric"></div>
         <div class="field"><label>Attempts per chunk</label><input id="maxAttempts" type="number" min="1" max="6" inputmode="numeric"></div>
         <div class="field"><label>Speakers per request</label><input id="maxSpeakers" type="number" min="1" max="4" inputmode="numeric"></div>
-        <div class="field"><label>Min turns / chunk</label><input id="minTurns" type="number" min="1" inputmode="numeric"></div>
         <div class="field"><label>Max turns / chunk</label><input id="maxTurns" type="number" min="1" inputmode="numeric"></div>
+        <div class="field"><label>Max characters / chunk</label><input id="maxChars" type="number" min="200" step="100" inputmode="numeric"></div>
         <div class="field"><label>Input $ / 1M tokens</label><input id="priceInput" type="number" step="0.01" inputmode="decimal" placeholder="model default"></div>
         <div class="field"><label>Output $ / 1M tokens</label><input id="priceOutput" type="number" step="0.01" inputmode="decimal" placeholder="model default"></div>
       </div>

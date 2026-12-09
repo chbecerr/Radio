@@ -34,20 +34,28 @@ export function buildPlan(script, voices, s, assign) {
 
   const flush = () => {
     if (!run.length) return;
+    // 1) Split into stretches that use at most maxSpeakers voices.
+    const groups = [];
+    let g = [], spk = new Set();
+    for (const ev of run) {
+      if (g.length && !spk.has(ev.speaker) && spk.size >= s.maxSpeakers) { groups.push(g); g = []; spk = new Set(); }
+      g.push(ev); spk.add(ev.speaker);
+    }
+    if (g.length) groups.push(g);
+    // 2) Cut each stretch into as few, evenly sized chunks as the turn and character limits allow.
     const chunks = [];
-    let cur = [], spk = new Set();
-    run.forEach((ev, i) => {
-      let next = new Set([...spk, ev.speaker]);
-      let tail = 0;
-      for (const n of run.slice(i)) { if (next.has(n.speaker) && next.size <= s.maxSpeakers) tail++; else break; }
-      const chars = cur.reduce((a, e) => a + e.text.length, 0);
-      const tooMany = cur.length >= s.maxTurns || (cur.length >= s.minTurns + 2 && tail > 2);
-      if (cur.length && (next.size > s.maxSpeakers || tooMany || chars + ev.text.length > s.maxChars)) {
-        chunks.push(cur); cur = []; next = new Set([ev.speaker]);
+    for (const grp of groups) {
+      const chars = grp.reduce((a, e) => a + e.text.length, 0);
+      const k = Math.max(1, Math.ceil(grp.length / s.maxTurns), Math.ceil(chars / s.maxChars));
+      const lineLimit = Math.ceil(grp.length / k);
+      const charLimit = Math.min(s.maxChars, Math.ceil(chars / k * 1.15));
+      let cur = [], curChars = 0;
+      for (const ev of grp) {
+        if (cur.length && (cur.length >= lineLimit || curChars + ev.text.length > charLimit)) { chunks.push(cur); cur = []; curChars = 0; }
+        cur.push(ev); curChars += ev.text.length;
       }
-      cur.push(ev); spk = next;
-    });
-    if (cur.length) chunks.push(cur);
+      if (cur.length) chunks.push(cur);
+    }
     for (const ch of chunks) {
       const seen = new Set();
       const turns = ch.map(ev => { const t = makeTurn(ev.speaker, ev.text, !seen.has(ev.speaker)); seen.add(ev.speaker); return t; });
@@ -140,7 +148,12 @@ export class Episode {
       return pcm;
     } catch (e) {
       info.status = 'skipped'; info.error = String(e.message).slice(0, 300);
-      if (!this.abort.signal.aborted) {
+      if (e.daily && !this.abort.signal.aborted) {
+        // No point sending the rest today: stop and keep what has rendered so far.
+        this.quotaError = e.message;
+        this.log.push(e.message);
+        this.abort.abort();
+      } else if (!this.abort.signal.aborted) {
         this.chunksFailed++;
         this.log.push(`chunk ${item.chunkId + 1} skipped after ${info.attempts} attempt(s): ${e.message}`);
       }
@@ -241,8 +254,9 @@ export class Episode {
       } else this.status = 'done';
     } catch (e) {
       flushPiece();
-      this.status = this.abort.signal.aborted ? 'stopped' : 'error';
-      if (this.status === 'error') { this.error = String(e.message || e); console.error(e); }
+      this.status = this.abort.signal.aborted && !this.quotaError ? 'stopped' : 'error';
+      if (this.quotaError) this.error = this.quotaError;
+      else if (this.status === 'error') { this.error = String(e.message || e); console.error(e); }
     }
     this.onUpdate();
     return this;
