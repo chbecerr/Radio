@@ -5,8 +5,9 @@ using Google's Gemini TTS, plays it in your (phone) browser while it renders, an
 episode as an MP3 with a chapter list.
 
 - **Backend:** Python + FastAPI. The Gemini API key stays in `.env` on the server.
-- **TTS:** `gemini-3.8-flash-tts` by default (the newest Flash TTS model with multi-speaker support),
-  through Google's Interactions API. Older models (`gemini-3.1-flash-tts-preview`,
+- **TTS:** `gemini-3.8-flash-lite-tts` by default (the cheaper Gemini 3.8 TTS model, with
+  multi-speaker support), through Google's Interactions API. Set `gemini-3.8-flash-tts` for the
+  more expressive Flash model. Older models (`gemini-3.1-flash-tts-preview`,
   `gemini-2.5-flash-preview-tts`) also work; the app switches to `generateContent` for them.
 - **Audio:** numpy post-processing (telephone EQ for callers, synthesized SFX, gaps, loudness
   normalization) and one continuous ffmpeg MP3 encoder per episode.
@@ -42,7 +43,7 @@ Then set at least:
 
 ```ini
 GEMINI_API_KEY=your-key-from-https://aistudio.google.com/apikey
-GEMINI_TTS_MODEL=gemini-3.8-flash-tts
+GEMINI_TTS_MODEL=gemini-3.8-flash-lite-tts
 ```
 
 Without a key, the app runs in **mock mode**: it renders placeholder buzz "voices" locally so you
@@ -57,7 +58,7 @@ Useful optional settings (all are listed in `.env.example`):
 | `TTS_MAX_ATTEMPTS` | `3` | Attempts before a chunk is skipped |
 | `CHUNK_MIN_TURNS` / `CHUNK_MAX_TURNS` | `8` / `12` | Dialogue turns per request |
 | `PREBUFFER_CHUNKS` | `2` | Chunks rendered before audio starts flowing |
-| `TTS_PRICE_INPUT_PER_M` / `TTS_PRICE_OUTPUT_PER_M` | `0.50` / `9.00` | USD per 1M tokens, for the cost estimate |
+| `TTS_PRICE_INPUT_PER_M` / `TTS_PRICE_OUTPUT_PER_M` | set by model | USD per 1M tokens, for the cost estimate. Flash-Lite: 0.50 / 6.00; Flash: 0.50 / 9.00 |
 | `MP3_BITRATE_K` | `96` | MP3 bitrate (32–160 for 24 kHz audio) |
 
 ### 4. Run
@@ -172,11 +173,18 @@ instead. With the older `generateContent` models, bracket tags are sent unchange
 ## Cost estimate
 
 The estimate uses the characters actually sent (text plus style direction) at about 4 characters
-per input token, and about 25 audio tokens per second of speech. Prices are set in
-`.env` (default $0.50 per 1M input and $9.00 per 1M output tokens, Gemini 3.8 Flash TTS preview
-pricing through 2026). The **Spent** figure counts successful requests only. Check
+per input token, and about 25 audio tokens per second of speech. Prices follow the model
+(preview pricing through 2026, per Google Cloud's pricing page):
+
+| Model | Input (per 1M text tokens) | Output (per 1M audio tokens) | Roughly, per $1 |
+|---|---|---|---|
+| `gemini-3.8-flash-lite-tts` (default) | $0.50 | $6.00 | ~1 h 50 min of show |
+| `gemini-3.8-flash-tts` | $0.50 | $9.00 | ~1 h 15 min of show |
+
+Set `TTS_PRICE_INPUT_PER_M` / `TTS_PRICE_OUTPUT_PER_M` in `.env` to override them. The **Spent**
+figure counts successful requests only. Check
 [Google's pricing page](https://ai.google.dev/gemini-api/docs/pricing) for current rates.
-According to Google Cloud's pricing page, they double on 1 January 2027.
+According to Google Cloud's pricing page, both models' rates double on 1 January 2027.
 
 ## Tests
 
