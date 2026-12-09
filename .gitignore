@@ -1,0 +1,9 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+episodes/*
+!episodes/.gitkeep
+voices.json
+settings.json
+.pytest_cache/

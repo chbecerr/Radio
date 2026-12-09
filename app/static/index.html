@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Radio Player</title>
+<style>
+:root{
+  --bg:#0d0f12; --panel:#161a20; --panel2:#1d222a; --line:#2a313b; --text:#e9edf2; --dim:#8b95a3;
+  --red:#ff3b3b; --amber:#ffb238; --green:#3ddc84; --accent:#ffb238; --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 16px;
+  padding-top:calc(12px + env(safe-area-inset-top));background:linear-gradient(#0d0f12 70%,#0d0f12e0);border-bottom:1px solid var(--line)}
+.brand{font-weight:800;letter-spacing:.18em;font-size:15px}
+.brand small{display:block;font-weight:500;letter-spacing:.05em;color:var(--dim);font-size:11px}
+.onair{margin-left:auto;padding:6px 12px;border-radius:8px;border:2px solid #4a1d1d;color:#6b2a2a;font-weight:800;
+  letter-spacing:.15em;font-size:13px;background:#1a0f0f;transition:.3s}
+.onair.live{color:#fff;background:var(--red);border-color:#ff8080;box-shadow:0 0 18px #ff3b3baa,0 0 4px #fff inset;animation:pulse 2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 30px #ff3b3bdd,0 0 4px #fff inset}}
+main{max-width:760px;margin:0 auto;padding:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:16px}
+h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:0 0 12px}
+textarea,select,input{width:100%;background:#0a0c0f;color:var(--text);border:1px solid var(--line);border-radius:10px;
+  padding:12px;font:15px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace}
+textarea#script{min-height:42vh;resize:vertical}
+select,input{font-family:inherit;min-height:48px}
+button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:12px;
+  min-height:52px;padding:0 18px;font-weight:600;cursor:pointer;touch-action:manipulation}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.45}
+.btn-air{width:100%;min-height:64px;font-size:20px;letter-spacing:.12em;background:linear-gradient(#ff4d4d,#d91f1f);
+  border-color:#ff8080;color:#fff;font-weight:800;box-shadow:0 4px 18px #ff3b3b44}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1}
+.muted{color:var(--dim);font-size:14px}
+.warn{color:var(--amber);font-size:13px;margin:4px 0}
+.badge{display:inline-block;font-size:11px;padding:2px 8px;border-radius:99px;background:var(--panel2);border:1px solid var(--line);color:var(--dim)}
+.badge.mock{color:var(--amber);border-color:#6b5020}
+#np-seg{font-size:22px;font-weight:700;margin:2px 0 2px}
+#np-title{color:var(--dim);font-size:14px}
+.time{font-variant-numeric:tabular-nums;color:var(--dim);font-size:14px;display:flex;justify-content:space-between;margin-top:6px}
+.bar{position:relative;height:10px;background:#0a0c0f;border-radius:99px;overflow:hidden;margin-top:12px;border:1px solid var(--line)}
+.bar>div{position:absolute;inset:0 auto 0 0;width:0}
+#bar-rendered{background:#3a4352}
+#bar-played{background:var(--accent)}
+.controls{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:12px;margin-top:16px}
+.controls button{min-height:72px;font-size:20px;border-radius:18px}
+#btn-play{font-size:30px;background:var(--accent);color:#1a1205;border-color:#ffd38a}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.stat{background:var(--panel2);border-radius:10px;padding:8px 10px}
+.stat b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
+.chips button{flex:0 0 auto;min-height:44px;border-radius:99px;font-size:14px;font-weight:500}
+.chips button.cur{border-color:var(--accent);color:var(--accent)}
+#transcript{max-height:55vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.chunk{border-left:3px solid var(--line);padding:6px 10px;margin:6px 0;border-radius:4px;transition:background .2s}
+.chunk.cur{border-left-color:var(--accent);background:#2a2214}
+.chunk.pending{opacity:.45}
+.chunk.skipped{opacity:.5;border-left-color:var(--red)}
+.seghead{margin:16px 0 4px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--accent)}
+.ln{padding:3px 0;cursor:pointer}
+.ln .who{font-weight:700;font-size:13px;letter-spacing:.04em;margin-right:6px}
+.ln.phone .who::after{content:" ☎";color:var(--amber)}
+.ln.cur{color:#fff;background:#ffb23826;border-radius:6px;margin:0 -6px;padding:3px 6px}
+.chunk:not(.cur) .ln{color:#c3cad4}
+.libitem{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.libitem:last-child{border-bottom:0}
+.libitem .row button{min-height:48px}
+.libitem a{text-decoration:none}
+.libitem b{color:var(--text)}
+.libitem a button{width:100%}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0f1216f2;border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom);z-index:5;backdrop-filter:blur(8px)}
+nav button{flex:1;border:0;border-radius:0;background:transparent;min-height:64px;color:var(--dim);font-size:13px;letter-spacing:.06em}
+nav button.on{color:var(--accent)}
+nav button i{display:block;font-style:normal;font-size:20px}
+.hidden{display:none!important}
+.vrow{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;align-items:center;margin:8px 0}
+.vrow label{font-weight:700;font-size:14px}
+.vrow label small{display:block;font-weight:400;color:var(--dim)}
+.field{margin:10px 0}
+.field label{display:block;font-size:13px;color:var(--dim);margin-bottom:4px;text-transform:capitalize}
+.field textarea{min-height:64px;font-family:inherit;font-size:14px}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#000c;
+  border:1px solid var(--line);padding:10px 16px;border-radius:10px;z-index:9;font-size:14px;max-width:90vw}
+#errors{font-size:13px;color:#ff9c9c;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">RADIO PLAYER<small id="model-info">…</small></div>
+  <div id="onair" class="onair">ON AIR</div>
+</header>
+
+<main>
+<!-- STUDIO -->
+<section id="tab-studio">
+  <div id="np" class="panel hidden">
+    <div class="row" style="align-items:center">
+      <div style="flex:3">
+        <div id="np-title"></div>
+        <div id="np-seg">—</div>
+      </div>
+      <span id="np-status" class="badge" style="flex:0 0 auto"></span>
+    </div>
+    <div class="bar" title="grey = rendered, amber = played"><div id="bar-rendered"></div><div id="bar-played"></div></div>
+    <div class="time"><span id="t-cur">0:00</span><span id="t-buf"></span><span id="t-total">0:00</span></div>
+    <div class="controls">
+      <button id="btn-back" aria-label="Back 15 seconds">⟲ 15</button>
+      <button id="btn-play" aria-label="Play or pause">▶</button>
+      <button id="btn-fwd" aria-label="Forward 15 seconds">15 ⟳</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><span>Rendered</span><b id="s-chunks">0/0</b></div>
+      <div class="stat"><span>Est. cost</span><b id="s-est">$0</b></div>
+      <div class="stat"><span>Spent</span><b id="s-cost">$0</b></div>
+    </div>
+    <div id="errors"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="btn-stop" class="hidden">■ Stop rendering</button>
+      <a id="btn-dl" class="hidden" href="#"><button style="width:100%">⬇ Download MP3</button></a>
+      <button id="btn-new">✎ New script</button>
+    </div>
+  </div>
+
+  <div id="np-segs" class="panel hidden">
+    <h2>Jump to segment</h2>
+    <div class="chips" id="chips"></div>
+  </div>
+
+  <div id="np-tr" class="panel hidden">
+    <h2>Transcript</h2>
+    <div id="transcript"></div>
+  </div>
+
+  <div id="editor" class="panel">
+    <h2>Script</h2>
+    <textarea id="script" spellcheck="false" placeholder="#CAST MAX | male | host | warm baritone
+#CAST DEB | female | caller
+
+[SEGMENT] Welcome
+MAX: Good evening, night owls! [laughs]
+(pause 1)
+[SFX] phone_ring
+DEB: Hi Max!"></textarea>
+    <div class="row" style="margin-top:12px">
+      <button id="btn-sample">Load sample</button>
+      <button id="btn-check">Check script</button>
+    </div>
+    <div id="check" class="muted" style="margin-top:12px"></div>
+    <div style="margin-top:12px"><button id="btn-air" class="btn-air">● GO ON AIR</button></div>
+  </div>
+</section>
+
+<!-- LIBRARY -->
+<section id="tab-library" class="hidden">
+  <div class="panel">
+    <h2>Episode library</h2>
+    <div id="library" class="muted">Loading…</div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="tab-settings" class="hidden">
+  <div class="panel">
+    <h2>Character voices</h2>
+    <div id="voices" class="muted">No characters yet. Check or air a script first.</div>
+  </div>
+  <div class="panel">
+    <h2>Delivery</h2>
+    <div class="field"><label>Speaking pace</label>
+      <select id="pace"></select></div>
+    <div class="field"><label>Caller telephone EQ</label>
+      <select id="caller_eq">
+        <option value="split">Caller lines only (split by turn)</option>
+        <option value="whole">Whole chunks with a caller</option>
+        <option value="off">Off</option>
+      </select></div>
+  </div>
+  <div class="panel">
+    <h2>Style direction per segment type</h2>
+    <div id="styles"></div>
+  </div>
+  <button id="btn-save" class="btn-air" style="background:var(--accent);color:#1a1205;border-color:#ffd38a">Save settings</button>
+  <p class="muted">Changes apply to the next episode you put on air.</p>
+</section>
+</main>
+
+<nav>
+  <button data-tab="studio" class="on"><i>🎙</i>Studio</button>
+  <button data-tab="library"><i>📻</i>Library</button>
+  <button data-tab="settings"><i>⚙</i>Settings</button>
+</nav>
+
+<audio id="audio" preload="auto"></audio>
+
+<script>
+const $ = s => document.querySelector(s);
+const audio = $('#audio');
+const FRAME = 576 / 24000;  // MP3 frame duration; live seeks land on frame boundaries
+let CFG = null;
+let ep = null;          // current episode metadata
+let mode = 'live';      // 'live' = /stream?t=..., 'file' = complete MP3 with native seeking
+let base = 0;           // time offset of the live stream's first byte
+let pollTimer = null, lastChunk = -1, lastLine = null, userScrolled = 0;
+
+const fmt = s => { s = Math.max(0, Math.floor(s || 0)); return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`; };
+const money = v => '$' + (v < 0.01 ? v.toFixed(4) : v.toFixed(3));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(msg, ms=2500){ const d=document.createElement('div'); d.className='toast'; d.textContent=msg; document.body.appendChild(d); setTimeout(()=>d.remove(), ms); }
+async function api(path, opts={}) {
+  const r = await fetch(path, {headers:{'content-type':'application/json'}, ...opts});
+  if (!r.ok) { let m = r.statusText; try { m = (await r.json()).detail || m; } catch {} throw new Error(m); }
+  return r.json();
+}
+
+// ---- tabs ------------------------------------------------------------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ['studio','library','settings'].forEach(x => $('#tab-'+x).classList.toggle('hidden', x !== t));
+  if (t === 'library') loadLibrary();
+  if (t === 'settings') loadSettings();
+  window.scrollTo(0, 0);
+}
+
+// ---- script editor ---------------------------------------------------
+const saved = localStorage.getItem('radio.script');
+if (saved) $('#script').value = saved;
+$('#script').addEventListener('input', () => localStorage.setItem('radio.script', $('#script').value));
+$('#btn-sample').onclick = async () => {
+  $('#script').value = await (await fetch('/api/sample')).text();
+  localStorage.setItem('radio.script', $('#script').value);
+  checkScript();
+};
+$('#btn-check').onclick = () => checkScript();
+async function checkScript() {
+  const script = $('#script').value;
+  if (!script.trim()) { $('#check').textContent = 'Paste a script first.'; return; }
+  try {
+    const d = await api('/api/parse', {method:'POST', body: JSON.stringify({script})});
+    const e = d.estimate;
+    $('#check').innerHTML = `
+      <b>${esc(d.title)}</b><br>
+      ${d.cast.map(c => `${esc(c.name)} <span class="badge">${esc(c.role)} · ${esc(c.voice||'?')}</span>`).join(' ')}<br>
+      ${d.segments.length} segments · ${d.chunks.length} TTS requests · ~${fmt(e.est_seconds)} of audio<br>
+      ${e.chars.toLocaleString()} characters sent · estimated cost <b>${money(e.est_cost_usd)}</b>
+      ${d.warnings.map(w => `<div class="warn">⚠ ${esc(w)}</div>`).join('')}`;
+  } catch (err) { $('#check').textContent = 'Error: ' + err.message; }
+}
+
+// A silent clip played inside the tap handler unlocks audio on iOS before the async render call.
+const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+$('#btn-air').onclick = async () => {
+  const script = $('#script').value;
+  if (!script.trim()) { toast('Paste a script first'); return; }
+  audio.src = SILENT; audio.play().catch(() => {});
+  $('#btn-air').disabled = true;
+  try {
+    const d = await api('/render', {method:'POST', body: JSON.stringify({script})});
+    d.warnings.forEach(w => console.warn(w));
+    await openEpisode(d.episode_id, true);
+  } catch (err) { toast('Could not go on air: ' + err.message, 5000); }
+  finally { $('#btn-air').disabled = false; }
+};
+$('#btn-new').onclick = () => { $('#editor').classList.remove('hidden'); $('#editor').scrollIntoView({behavior:'smooth'}); };
+
+// ---- player ------------------------------------------------------------
+function curTime() { return mode === 'live' ? base + (audio.currentTime || 0) : (audio.currentTime || 0); }
+function rendered() { return ep ? ep.duration : 0; }
+function isDone() { return ep && ep.status !== 'rendering'; }
+
+async function openEpisode(id, autoplay) {
+  ep = await api('/api/episodes/' + id);
+  lastChunk = -1; lastLine = null;
+  ['#np','#np-segs','#np-tr'].forEach(s => $(s).classList.remove('hidden'));
+  $('#editor').classList.add('hidden');
+  showTab('studio');
+  renderTranscript(); renderChips(); updateUI();
+  if (isDone()) { mode = 'file'; base = 0; audio.src = ep.audio_url; }
+  else { mode = 'live'; base = 0; audio.src = ep.stream_url; }
+  if (autoplay) audio.play().catch(() => toast('Tap ▶ to start'));
+  setupMediaSession();
+  clearInterval(pollTimer);
+  if (!isDone()) pollTimer = setInterval(poll, 1000);
+}
+
+async function poll() {
+  if (!ep) return;
+  try {
+    const d = await api('/api/episodes/' + ep.id);
+    const statusChanged = (d.chunks || []).some((c, i) => !ep.chunks[i] || c.status !== ep.chunks[i].status);
+    const segsChanged = JSON.stringify(d.chapters) !== JSON.stringify(ep.chapters);
+    ep = d;
+    if (statusChanged) renderTranscript();
+    if (segsChanged) renderChips();
+    if (isDone()) clearInterval(pollTimer);
+    updateUI();
+  } catch {}
+}
+
+function seekTo(t) {
+  if (!ep) return;
+  t = Math.max(0, t);
+  const playing = !audio.paused;
+  if (isDone()) {
+    t = Math.min(t, Math.max(0, ep.duration - 0.5));
+    if (mode !== 'file') {
+      mode = 'file'; base = 0; audio.src = ep.audio_url;
+      audio.addEventListener('loadedmetadata', () => { audio.currentTime = t; if (playing) audio.play(); }, {once:true});
+      audio.load();
+    } else audio.currentTime = t;
+  } else {
+    const edge = Math.max(0, rendered() - 1.5);
+    if (t > edge) { toast('Not rendered that far yet'); t = edge; }
+    base = Math.floor(t / FRAME) * FRAME; mode = 'live';
+    audio.src = ep.stream_url + '?t=' + base.toFixed(3);
+    audio.play().catch(() => {});
+  }
+  updateUI();
+}
+$('#btn-back').onclick = () => seekTo(curTime() - 15);
+$('#btn-fwd').onclick = () => seekTo(curTime() + 15);
+$('#btn-play').onclick = () => {
+  if (!ep) return;
+  if (audio.paused) {
+    if (mode === 'live' && audio.ended) seekTo(curTime());
+    else audio.play().catch(err => toast(err.message));
+  } else audio.pause();
+};
+$('#btn-stop').onclick = async () => { if (ep) { await api(`/api/episodes/${ep.id}/stop`, {method:'POST'}); toast('Stopping render…'); } };
+
+['play','pause','ended','waiting','playing'].forEach(ev => audio.addEventListener(ev, () => {
+  if (ev === 'ended' && mode === 'live' && ep && !isDone()) { setTimeout(() => seekTo(curTime()), 800); }  // reconnect
+  updateUI();
+}));
+audio.addEventListener('timeupdate', () => updateUI());
+
+function updateUI() {
+  if (!ep) return;
+  const t = curTime(), playing = !audio.paused && !audio.ended && audio.src && !audio.src.startsWith('data:');
+  $('#onair').classList.toggle('live', !!playing);
+  $('#btn-play').textContent = playing ? '❚❚' : '▶';
+  $('#np-title').textContent = ep.title;
+  const total = isDone() ? ep.duration : Math.max(ep.duration, ep.estimate.est_seconds);
+  $('#t-cur').textContent = fmt(t);
+  $('#t-total').textContent = (isDone() ? '' : '~') + fmt(total);
+  $('#t-buf').textContent = isDone() ? '' : `rendered ${fmt(ep.duration)}`;
+  $('#bar-rendered').style.width = Math.min(100, 100 * ep.duration / (total || 1)) + '%';
+  $('#bar-played').style.width = Math.min(100, 100 * t / (total || 1)) + '%';
+  $('#s-chunks').textContent = `${ep.chunks_done}/${ep.chunks_total}` + (ep.chunks_failed ? ` (${ep.chunks_failed}✕)` : '');
+  $('#s-est').textContent = money(ep.estimate.est_cost_usd);
+  $('#s-cost').textContent = money(ep.cost_usd);
+  const st = {rendering:'RENDERING', done:'SAVED', stopped:'STOPPED', error:'ERROR', interrupted:'INTERRUPTED'}[ep.status] || ep.status;
+  $('#np-status').textContent = st + (ep.mock ? ' · MOCK' : '');
+  $('#np-status').className = 'badge' + (ep.mock ? ' mock' : '');
+  $('#btn-stop').classList.toggle('hidden', isDone());
+  $('#btn-dl').classList.toggle('hidden', !isDone());
+  $('#btn-dl').href = ep.audio_url + '?download=1';
+  const errs = [ep.error, ...(ep.chunks || []).filter(c => c.status === 'skipped').map(c => `Chunk ${c.id + 1} skipped: ${c.error || ''}`)].filter(Boolean);
+  $('#errors').textContent = errs.join('\n');
+  // current segment
+  const chs = (ep.chapters || []);
+  let seg = chs[0];
+  chs.forEach(c => { if (c.start <= t + 0.05) seg = c; });
+  $('#np-seg').textContent = seg ? seg.title : '—';
+  document.querySelectorAll('#chips button').forEach(b => b.classList.toggle('cur', seg && b.dataset.title === seg.title && +b.dataset.start === seg.start));
+  highlight(t);
+}
+
+function renderChips() {
+  $('#chips').innerHTML = '';
+  (ep.segments || []).forEach(s => {
+    const b = document.createElement('button');
+    b.textContent = s.title; b.dataset.title = s.title; b.dataset.start = s.start;
+    b.disabled = s.start === null;
+    b.onclick = () => seekTo(s.start);
+    $('#chips').appendChild(b);
+  });
+}
+
+function renderTranscript() {
+  const box = $('#transcript'); box.innerHTML = '';
+  const segs = Object.fromEntries((ep.segments || []).map(s => [s.index, s]));
+  let lastSeg = null;
+  (ep.chunks || []).forEach(c => {
+    if (c.seg_index !== lastSeg && segs[c.seg_index]) {
+      const h = document.createElement('div'); h.className = 'seghead'; h.textContent = segs[c.seg_index].title; box.appendChild(h);
+      lastSeg = c.seg_index;
+    }
+    const d = document.createElement('div');
+    d.className = 'chunk ' + (c.status === 'done' ? '' : c.status === 'skipped' ? 'skipped' : 'pending');
+    d.id = 'c' + c.id;
+    c.lines.forEach((l, i) => {
+      const p = document.createElement('div');
+      p.className = 'ln' + (l.phone ? ' phone' : ''); p.id = `l${c.id}_${i}`;
+      p.innerHTML = `<span class="who">${esc(l.speaker)}</span>${esc(l.text)}`;
+      if (l.start !== null) p.onclick = () => seekTo(l.start);
+      d.appendChild(p);
+    });
+    box.appendChild(d);
+  });
+  lastChunk = -1; lastLine = null;
+}
+$('#transcript').addEventListener('touchmove', () => userScrolled = Date.now());
+$('#transcript').addEventListener('wheel', () => userScrolled = Date.now());
+
+function highlight(t) {
+  if (!ep || !ep.chunks) return;
+  let cur = null, line = null;
+  for (const c of ep.chunks) {
+    if (c.start !== null && t >= c.start - 0.05 && t < c.end + 0.3) {
+      cur = c;
+      c.lines.forEach((l, i) => { if (l.start !== null && t >= l.start - 0.05) line = `l${c.id}_${i}`; });
+    }
+  }
+  const id = cur ? cur.id : -1;
+  if (id !== lastChunk) {
+    document.querySelectorAll('.chunk.cur').forEach(e => e.classList.remove('cur'));
+    if (cur) {
+      const el = $('#c' + id); el && el.classList.add('cur');
+      if (el && Date.now() - userScrolled > 4000) {
+        const box = $('#transcript');
+        box.scrollTo({top: el.offsetTop - box.offsetTop - 20, behavior: 'smooth'});
+      }
+    }
+    lastChunk = id;
+  }
+  if (line !== lastLine) {
+    document.querySelectorAll('.ln.cur').forEach(e => e.classList.remove('cur'));
+    if (line) { const el = $('#' + line); el && el.classList.add('cur'); }
+    lastLine = line;
+  }
+}
+
+function setupMediaSession() {
+  if (!('mediaSession' in navigator) || !ep) return;
+  navigator.mediaSession.metadata = new MediaMetadata({title: ep.title, artist: 'Radio Player', album: 'Episodes'});
+  const h = {play: () => audio.play(), pause: () => audio.pause(),
+    seekbackward: () => seekTo(curTime() - 15), seekforward: () => seekTo(curTime() + 15)};
+  for (const [k, fn] of Object.entries(h)) { try { navigator.mediaSession.setActionHandler(k, fn); } catch {} }
+}
+
+// ---- library ---------------------------------------------------------
+async function loadLibrary() {
+  const box = $('#library');
+  try {
+    const list = await api('/api/episodes');
+    if (!list.length) { box.textContent = 'No episodes yet. Put a script on air to make one.'; return; }
+    box.innerHTML = '';
+    list.forEach(e => {
+      const d = document.createElement('div'); d.className = 'libitem';
+      const when = new Date(e.created * 1000).toLocaleString([], {dateStyle:'medium', timeStyle:'short'});
+      d.innerHTML = `<div><b>${esc(e.title)}</b><div class="muted">${when} · ${fmt(e.duration)} · ${e.chapters.length} segments · ${money(e.cost_usd)}
+        ${e.status !== 'done' ? `<span class="badge">${esc(e.status)}</span>` : ''} ${e.mock ? '<span class="badge mock">mock</span>' : ''}</div></div>
+        <div class="row"><button data-a="play">▶ Replay</button><a href="${e.audio_url}?download=1"><button>⬇ Download</button></a><button data-a="del" style="flex:0 0 64px">🗑</button></div>`;
+      d.querySelector('[data-a=play]').onclick = () => openEpisode(e.id, true);
+      d.querySelector('[data-a=del]').onclick = async () => {
+        if (!confirm(`Delete "${e.title}"?`)) return;
+        try { await api('/api/episodes/' + e.id, {method:'DELETE'}); loadLibrary(); } catch (err) { toast(err.message); }
+      };
+      box.appendChild(d);
+    });
+  } catch (err) { box.textContent = 'Error: ' + err.message; }
+}
+
+// ---- settings --------------------------------------------------------
+async function loadSettings() {
+  const [voices, s] = await Promise.all([api('/api/voices'), api('/api/settings')]);
+  const vbox = $('#voices');
+  const names = Object.keys(voices);
+  if (names.length) {
+    vbox.innerHTML = '';
+    names.sort().forEach(n => {
+      const v = voices[n];
+      const row = document.createElement('div'); row.className = 'vrow';
+      row.innerHTML = `<label>${esc(n)}<small>${esc(v.role)} · ${esc(v.gender)}</small></label>
+        <select data-name="${esc(n)}">${CFG.voices.map(x => `<option value="${x.name}" ${x.name === v.voice ? 'selected' : ''}>${x.name} — ${x.trait} (${x.gender[0].toUpperCase()})</option>`).join('')}</select>`;
+      vbox.appendChild(row);
+    });
+  }
+  $('#pace').innerHTML = CFG.paces.map(p => `<option ${p === s.pace ? 'selected' : ''}>${p}</option>`).join('');
+  $('#caller_eq').value = s.caller_eq;
+  $('#styles').innerHTML = CFG.segment_types.map(t => `<div class="field"><label>${t}</label><textarea data-type="${t}">${esc(s.segment_styles[t] || '')}</textarea></div>`).join('');
+  $('#btn-save').onclick = async () => {
+    const vs = {};
+    document.querySelectorAll('#voices select').forEach(sel => { vs[sel.dataset.name] = {...voices[sel.dataset.name], voice: sel.value}; });
+    const styles = {};
+    document.querySelectorAll('#styles textarea').forEach(ta => styles[ta.dataset.type] = ta.value);
+    try {
+      if (names.length) await api('/api/voices', {method:'PUT', body: JSON.stringify(vs)});
+      await api('/api/settings', {method:'PUT', body: JSON.stringify({pace: $('#pace').value, caller_eq: $('#caller_eq').value, segment_styles: styles})});
+      toast('Settings saved');
+    } catch (err) { toast('Save failed: ' + err.message); }
+  };
+}
+
+(async () => {
+  CFG = await api('/api/config');
+  $('#model-info').innerHTML = esc(CFG.model) + (CFG.mock ? ' · <span style="color:var(--amber)">MOCK MODE</span>' : '');
+  const last = new URLSearchParams(location.search).get('episode');
+  if (last) openEpisode(last, false);
+})();
+</script>
+</body>
+</html>

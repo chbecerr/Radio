@@ -1,0 +1,35 @@
+# Night Owls with Max & Rosa
+#CAST MAX | male | host | warm late-night baritone, dry humor
+#CAST ROSA | female | cohost | bright, quick to laugh
+#CAST DEB | female | caller | nervous at first, then excited
+#CAST VOICE | male | announcer | big booming station voice
+
+[JINGLE] You're listening to K-N-I-T, Night Owls! The station that never sleeps.
+[SFX] whoosh
+
+[SEGMENT] Welcome to the Show
+MAX: Good evening, night owls, and welcome back. It is eleven o'clock, the coffee is hot, and the phones are open.
+ROSA: [laughs] Max, the coffee is not hot. You made it at six.
+MAX: It's aged, Rosa. Like a fine wine.
+ROSA: Like a fine puddle. Anyway, tonight's topic: what's the strangest thing you've ever found in a thrift store?
+MAX: And I'll start. A framed photo of a stranger's dog. I bought it. His name is Gerald now.
+ROSA: [sighs] Of course he is.
+(pause 1)
+
+[SEGMENT] Calls | calls
+[SFX] phone_ring
+MAX: Let's go to the phones. Deb, you're on Night Owls.
+DEB: Oh! Hi! Wow, I've never called a radio show before.
+MAX: Well you're doing great so far. What did you find, Deb?
+DEB: Okay, so, a wedding dress. Still in the bag. With a note pinned to it that said "not this time."
+MAX: [gasps] Not this time? That's a whole novel in four words.
+DEB: [laughs] Right? I bought it for twelve dollars. I don't even know why.
+MAX: Deb, that's the best story we'll hear all night. Thanks for calling.
+DEB: Thank you! Bye, Rosa!
+ROSA: Bye, Deb!
+[SFX] chime
+
+[SEGMENT] Sign Off
+ROSA: That's our show. Go find something strange this weekend.
+MAX: And bring it home to Gerald. Goodnight, night owls.
+[JINGLE] K-N-I-T. Night Owls. See you tomorrow.
